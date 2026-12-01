@@ -513,3 +513,31 @@ load();setApi();render();renderHist();scan();
 </script>
 </body>
 </html>
+// BingX ara sunucusu (Cloudflare Worker). Yalnızca herkese açık piyasa verisini aktarır.
+const IZINLI_SITE = "https://fulusan.github.io";
+
+export default {
+  async fetch(request) {
+    const url = new URL(request.url);
+    const origin = request.headers.get("Origin");
+    const headers = {
+      "Access-Control-Allow-Origin": IZINLI_SITE,
+      "Access-Control-Expose-Headers": "Retry-After",
+      "Cache-Control": "no-store",
+      "Vary": "Origin",
+    };
+    const piyasaVerisi = /^\/openApi\/swap\/v[23]\/quote\/[A-Za-z]+$/.test(url.pathname);
+    if (request.method !== "GET" || !piyasaVerisi || (origin && origin !== IZINLI_SITE)) {
+      return new Response("Izin verilmiyor", { status: 404, headers });
+    }
+    try {
+      const r = await fetch("https://open-api.bingx.com" + url.pathname + url.search);
+      headers["Content-Type"] = r.headers.get("Content-Type") || "application/json";
+      const bekle = r.headers.get("Retry-After");
+      if (bekle) headers["Retry-After"] = bekle;
+      return new Response(r.body, { status: r.status, headers });
+    } catch (e) {
+      return new Response("BingX'e ulasilamadi", { status: 502, headers });
+    }
+  },
+};
